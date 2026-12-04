@@ -3,34 +3,44 @@
 // src/game.html は claude.ai のアーティファクトと同じ「中身だけ」の形式なので、
 // ここで <head>（アイコン・ホーム画面用の設定）を足して、ふつうのページにする。
 // あわせてスクリプトを Babel で古い書き方に変換し、古い Android タブレット
-// （Android 5 の Chrome など）でも動くようにする。
+// （dtab d-01H の Chrome 43 など）でも動くようにする。CSS の変数（var(--x)）が使えないブラウザのために、
+// tools/css_vars.js で「CSS の変数のかわり」も入れる。
 // 使い方: npm install（はじめの1回だけ）→ npm run build
 const fs = require('fs');
 const path = require('path');
 const babel = require('@babel/core');
+const cssVars = require('./css_vars');
 
 const ROOT = path.resolve(__dirname, '..');
-// CSS の変数が使える Chrome 49 を下限にする
-const TARGETS = 'chrome 49, safari 10, firefox 52';
+// dtab d-01H（Android 5.1.1）の Chrome 43 を下限にする
+const TARGETS = 'chrome 43, safari 9, firefox 52';
+const toOld = code => babel.transformSync(code, {
+  babelrc: false,
+  configFile: false,
+  sourceType: 'script',
+  compact: false,
+  comments: true,
+  presets: [['@babel/preset-env', { targets: TARGETS, bugfixes: true, modules: false }]],
+}).code;
 
 let src = fs.readFileSync(path.join(ROOT, 'src', 'game.html'), 'utf8');
 src = src.split('\n').filter(line => !line.includes('claude:viewport-fit-sides')).join('\n');
 
-src = src.replace(/<script>([\s\S]*?)<\/script>/g, (_, code) => {
-  const out = babel.transformSync(code, {
-    babelrc: false,
-    configFile: false,
-    sourceType: 'script',
-    compact: false,
-    comments: true,
-    presets: [['@babel/preset-env', { targets: TARGETS, bugfixes: true, modules: false }]],
-  });
-  return `<script>\n${out.code}\n</script>`;
+src = src.replace(/<script>([\s\S]*?)<\/script>/g, (_, code) => `<script>\n${toOld(code)}\n</script>`);
+
+// CSS の変数のかわり：決まった値は その場で置きかえ、要素ごとの値は SHIM が あとで書きこむ
+let shimCode = '';
+src = src.replace(/<style>([\s\S]*?)<\/style>/, (_, css) => {
+  const r = cssVars.transform(css, src);
+  shimCode = toOld(cssVars.shim(r.defs, r.uses));
+  console.log(`CSS の変数：${r.uses.length} か所は SHIM で、ほかは その場で置きかえ`);
+  return `<style>${r.css}</style>`;
 });
 
 // 最初の </style> までを <head> に、残りを <body> に入れる
 const cut = src.indexOf('</style>') + '</style>'.length;
-const headPart = src.slice(0, cut).trim();
+// SHIM は、ゲームのスクリプトより前に動かす
+const headPart = `${src.slice(0, cut).trim()}\n<script>\n${shimCode}\n</script>`;
 const bodyPart = src.slice(cut).trim();
 
 const HEAD = `<!doctype html>
