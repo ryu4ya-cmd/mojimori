@@ -38,6 +38,7 @@ iPhone・iPad の Safari で開いて「共有 → ホーム画面に追加」�
 Chrome 48 までは CSS の変数（`var(--x)`）が使えないので、公開用のページには そのかわりになる仕組みを入れています（`tools/css_vars.js`）。
 
 - 端末に新しい絵文字がなくて□になるときは、ゲームについている絵文字フォント（`fonts/emoji.ttf`）に自動で切りかわります。
+  そのフォントでも絵文字が出せない端末（dtab の Chrome 43 など）では、絵文字を画像（`fonts/emoji/`）にかえて出します。
 - うまく動かないときは画面の上に案内が出ます。保護者メニューの下のほうに、使っているブラウザのバージョンが出ます。
 
 ## ファイル
@@ -50,4 +51,4 @@ Chrome 48 までは CSS の変数（`var(--x)`）が使えないので、公開�
 - `voice/`：ゲームの声（mp3 と、セリフの部品 → ファイル名の表 `index.json`）。セリフを足したら `tools/make_voice.py` で足りない分を作ります（作り方はスクリプトの先頭に書いてあります）。
 - `tools/voice_lines.js`：ゲームで使う声の部品をぜんぶ出します（`tools/make_voice.py` が使います）。
 - `fonts/`：古い端末向けの絵文字フォント（Noto Color Emoji から使う絵文字だけを抜き出したもの。ライセンスは `fonts/OFL.txt`）。
-  ゲームに絵文字を足したら `python3 tools/make_emoji_font.py` で作り直します（fonttools が必要）。
+  ゲームに絵文字を足したら `python3 tools/make_emoji_font.py` で作り直します（fonttools と uharfbuzz が必要）。絵文字の画像（`fonts/emoji/`）も いっしょに作り直されます。
