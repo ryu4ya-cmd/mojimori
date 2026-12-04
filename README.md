@@ -34,7 +34,8 @@ iPhone・iPad の Safari で開いて「共有 → ホーム画面に追加」�
 
 ## 古いタブレットで遊ぶとき
 
-古いブラウザでも動くようにしています。dtab d-01H（Android 5.1.1）に入っている Chrome 67 と同じ版の Chromium で、すべてのモードが動くことを確かめています（目安は Chrome 49 以降）。
+古いブラウザでも動くようにしています。dtab d-01H（Android 5.1.1）に入っている Chrome 43 と同じ版の Chromium で、すべてのモードが動くことを確かめています（目安は Chrome 43 以降）。
+Chrome 48 までは CSS の変数（`var(--x)`）が使えないので、公開用のページには そのかわりになる仕組みを入れています（`tools/css_vars.js`）。
 
 - 端末に新しい絵文字がなくて□になるときは、ゲームについている絵文字フォント（`fonts/emoji.ttf`）に自動で切りかわります。
 - うまく動かないときは画面の上に案内が出ます。保護者メニューの下のほうに、使っているブラウザのバージョンが出ます。
@@ -42,7 +43,7 @@ iPhone・iPad の Safari で開いて「共有 → ホーム画面に追加」�
 ## ファイル
 
 - `src/game.html`：ゲーム本体。直すときはこのファイルを編集します（claude.ai の公開ページもこのファイル）。
-- `tools/build.js`：`src/game.html` から `index.html` を作ります。古いブラウザでも動くように、スクリプトの書き方を Babel で変換します。
+- `tools/build.js`：`src/game.html` から `index.html` を作ります。古いブラウザでも動くように、スクリプトの書き方を Babel で変換し、CSS の変数のかわり（`tools/css_vars.js`）を入れます。
   はじめの1回だけ `npm install`、そのあとは直すたびに `npm run build`。
 - `index.html`：公開用のページ（自動で作られるので、直接は編集しません）。
 - `icons/`、`manifest.webmanifest`：ホーム画面に追加したときのアイコンと設定。

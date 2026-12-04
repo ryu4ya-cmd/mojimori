@@ -126,7 +126,8 @@
   .big-btn .ball { width: 2em; height: 2em; font-size: .5em; }
   .parade { display: flex; gap: 2vmin; margin-top: 4vmin; }
   .parade .friend { --friend: clamp(56px, 12vmin, 92px); }
-  @media (max-height: 560px) { .parade { display: none; } }
+  /* ボタンが 2だんになったので、高さが足りない画面（dtab で アドレスバーが出ているときなど）では 並べない */
+  @media (max-height: 780px) { .parade { display: none; } }
 
   /* ---------- 上のバー ---------- */
   .topbar {
@@ -294,6 +295,9 @@
   .car-card .pic { font-size: 15vmin; font-size: clamp(56px, 15vmin, 130px); line-height: 1.15; }
   .car-card .text { font-size: 4.4vmin; font-size: clamp(17px, 4.4vmin, 34px); font-weight: 900; text-align: center; }
   .cars-area .progress { margin-bottom: 1.5vmin; }
+  .cars-area.side { flex-direction: row; flex-wrap: wrap; align-content: center; }
+  .cars-area.side .progress { width: 100%; justify-content: center; }
+  .cars-area.side .car-card { margin: 0 2vmin 0 0; }
   /* 道を走るくるまと、まわりの小物 */
   .drive { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 3; pointer-events: none; overflow: hidden; }
   .drive > span { position: absolute; left: 0; top: 0; line-height: 1; white-space: nowrap; }
@@ -590,10 +594,42 @@
     var m = document.getElementById('oldMsg');
     if (m) { m.hidden = false; m.firstChild.nodeValue = m.firstChild.nodeValue.replace('このブラウザ', 'このブラウザ（' + BROWSER + '）'); window.onerror = null; }
   };
-  // CSS の変数が使えないほど古いブラウザ（Chrome 48 以前など）では、最初から案内を出す
-  if (!(window.CSS && CSS.supports && CSS.supports('--a', '0'))) window.onerror();
-  // 古いブラウザにない NodeList.forEach を足す
-  if (window.NodeList && !NodeList.prototype.forEach) NodeList.prototype.forEach = Array.prototype.forEach;
+  // CSS の変数が使えない古いブラウザ（Chrome 48 以前など）は、公開用のページ（index.html）に入れる
+  // 「CSS の変数のかわり」（tools/build.js）で動かす。それもないときだけ、最初から案内を出す
+  if (!(window.CSS && CSS.supports && CSS.supports('--a', '0')) && !window.CSS_VARS_SHIM) window.onerror();
+  // 古いブラウザ（dtab の Chrome 43 など）にないものを足す
+  (function () {
+    function def(obj, name, fn) { if (obj && !obj[name]) Object.defineProperty(obj, name, { value: fn, configurable: true, writable: true }); }
+    var AP = Array.prototype;
+    def(AP, 'find', function (f, t) { for (var i = 0; i < this.length; i++) if (f.call(t, this[i], i, this)) return this[i]; });
+    def(AP, 'findIndex', function (f, t) { for (var i = 0; i < this.length; i++) if (f.call(t, this[i], i, this)) return i; return -1; });
+    def(AP, 'includes', function (x) { return this.indexOf(x) >= 0; });
+    def(Array, 'from', function (src, map) {
+      var out = [];
+      if (src == null) return out;
+      if (typeof Symbol !== 'undefined' && src[Symbol.iterator]) { var it = src[Symbol.iterator](), s; while (!(s = it.next()).done) out.push(s.value); }
+      else for (var i = 0; i < src.length; i++) out.push(src[i]);
+      return map ? out.map(map) : out;
+    });
+    def(Object, 'assign', function (to) {
+      for (var i = 1; i < arguments.length; i++) { var s = arguments[i]; if (s) for (var k in s) if (Object.prototype.hasOwnProperty.call(s, k)) to[k] = s[k]; }
+      return to;
+    });
+    def(Element.prototype, 'append', function () { for (var i = 0; i < arguments.length; i++) { var n = arguments[i]; this.appendChild(typeof n === 'string' ? document.createTextNode(n) : n); } });
+    def(document, 'elementsFromPoint', function (x, y) { var e = document.elementFromPoint(x, y); return e ? [e] : []; });
+    def(window.NodeList && NodeList.prototype, 'forEach', AP.forEach);
+    // for...of や [...] で、要素の一覧を回せるようにする
+    if (typeof Symbol !== 'undefined' && Symbol.iterator) {
+      [window.NodeList, window.HTMLCollection].forEach(function (C) { if (C && !C.prototype[Symbol.iterator]) C.prototype[Symbol.iterator] = AP[Symbol.iterator]; });
+    }
+    // Web Audio の connect() が、つないだ先を返さない（a.connect(b).connect(c) ができない）
+    var AN = window.AudioNode && AudioNode.prototype;
+    if (AN && !AN.connect.__chain) {
+      var connect = AN.connect;
+      AN.connect = function (dest) { var r = connect.apply(this, arguments); return r === undefined ? dest : r; };
+      AN.connect.__chain = true;
+    }
+  })();
   document.getElementById('oldMsg').onclick = function () { this.hidden = true; };
 </script>
 <script>
@@ -2597,6 +2633,7 @@
       const target = carById[prob.car];
       const area = $('#carsArea');
       area.innerHTML = '';
+      area.classList.remove('side');
       const prog = document.createElement('div');
       prog.className = 'progress';
       renderProgress(round, prog);
@@ -2612,7 +2649,12 @@
 
       const others = shuffle(CARS.filter(c => c !== target && (prob.not || []).indexOf(c.id) < 0));
       const choices = shuffle([target, ...others.slice(0, CAR_CHOICES[round] - 1)]);
-      const cell = Math.floor(Math.min(180, (innerWidth - 16) / choices.length - 12, carsAreaH() - prog.offsetHeight - card.offsetHeight - 40));
+      let cell = Math.floor(Math.min(180, (innerWidth - 16) / choices.length - 12, carsAreaH() - prog.offsetHeight - card.offsetHeight - 40));
+      // 高さが足りない よこ長の画面では、困りごとのカードと くるまを よこに並べる
+      if (cell < 110 && innerWidth > innerHeight) {
+        area.classList.add('side');
+        cell = Math.floor(Math.min(180, carsAreaH() - prog.offsetHeight - 24, (innerWidth - 40 - card.offsetWidth) / choices.length - 12));
+      }
       const els = choices.map(c => { const t = carTile(c, cell); grid.appendChild(t); return t; });
       const targetEl = els[choices.indexOf(target)];
       let locked = false;
@@ -3211,8 +3253,15 @@
   let holdTimer;
   const holdStart = e => { e.preventDefault(); pb.classList.add('holding'); holdTimer = setTimeout(openPanel, 1500); };
   const holdEnd = () => { pb.classList.remove('holding'); clearTimeout(holdTimer); };
-  pb.addEventListener('pointerdown', holdStart);
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => pb.addEventListener(t, holdEnd));
+  if (window.PointerEvent) {
+    pb.addEventListener('pointerdown', holdStart);
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => pb.addEventListener(t, holdEnd));
+  } else {
+    // 古い Chrome（dtab の Chrome 43 など）には PointerEvent がない
+    pb.addEventListener('touchstart', holdStart);
+    pb.addEventListener('mousedown', holdStart);
+    ['touchend', 'touchcancel', 'mouseup', 'mouseleave'].forEach(t => pb.addEventListener(t, holdEnd));
+  }
   function updateCounts() {
     $('#countHira').textContent = zukan.hira.size;
     $('#countKata').textContent = zukan.kata.size;
